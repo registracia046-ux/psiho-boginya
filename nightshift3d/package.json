@@ -1,0 +1,17 @@
+{
+  "name": "nightshift3d",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Ночная смена — 3D-локация для сайта Психо_Богиня",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=iife --target=es2018 --outfile=dist/game.js --minify",
+    "build:dev": "esbuild src/main.js --bundle --format=iife --target=es2018 --outfile=dist/game.js",
+    "serve": "python3 -m http.server 8080"
+  },
+  "dependencies": {
+    "@babylonjs/core": "^8.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}
