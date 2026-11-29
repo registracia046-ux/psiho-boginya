@@ -108,6 +108,18 @@ function wall(scene, statics, sector, axis, fixed, from, to, gaps = [], matKey =
   }
 }
 
+/* Проём двери прорезан на всю высоту стены. Над дверной рамой нужна
+   перемычка — иначе в проёме зияет чёрный провал в палату. */
+function lintel(scene, statics, sector, axis, fixed, a, b, y0 = 2.52) {
+  const h = H - y0;
+  if (h <= 0.01 || b - a <= 0.01) return;
+  const len = b - a;
+  const mesh = axis === 'x'
+    ? P.box(scene, 'lintel', null, [len, h, WALL], [(a + b) / 2, y0 + h / 2, fixed], null)
+    : P.box(scene, 'lintel', null, [WALL, h, len], [fixed, y0 + h / 2, (a + b) / 2], null);
+  statics.add(mesh, sector, 'plaster');
+}
+
 /* Проём двери: рама, полотно, табличка с номером.
    Полотно вращается вокруг кромки (pivot), а не вокруг центра —
    иначе дверь открывается в стену. */
@@ -141,8 +153,10 @@ function buildDoor(scene, mats, ward) {
 
   const plate = MeshBuilder.CreatePlane('plate', { width: 0.46, height: 0.24 }, scene);
   plate.parent = leaf;
-  /* Табличка висит на стороне, обращённой к коридору. */
-  plate.position.set(isWest ? 0.07 : -0.07, 0.92, 0);
+  /* Табличка висит на стороне, обращённой к коридору.
+     Высота задаётся относительно полотна, а оно стоит центром на 1,21 м:
+     0,44 даёт табличку на уровне глаз — 1,65 м от пола. */
+  plate.position.set(isWest ? 0.07 : -0.07, 0.44, 0);
   plate.rotation.y = isWest ? -Math.PI / 2 : Math.PI / 2;
   const tex = signTexture(scene, `№ ${ward.id}`, {
     name: `plate_${ward.id}`, width: 512, height: 256, fontSize: 96,
@@ -301,6 +315,12 @@ export function buildWorld(scene, mats, lore) {
     wall(scene, statics, s, 'z', c.x1, c.z0, c.z1, gapsFor('east').concat(doorGapsFor('east')));
     wall(scene, statics, s, 'x', c.z0, c.x0, c.x1, gapsFor('south'));
     wall(scene, statics, s, 'x', c.z1, c.x0, c.x1, gapsFor('north'));
+
+    /* Перемычки над каждым дверным проёмом. */
+    for (const w of WARDS.filter((x) => x.corridor === key)) {
+      lintel(scene, statics, s, 'z', w.side < 0 ? c.x0 : c.x1, w.z - 0.68, w.z + 0.68);
+    }
+    if (key === 'post') lintel(scene, statics, s, 'x', c.z0, -1.2, 1.2);
   }
 
   for (const ward of WARDS) {
@@ -341,11 +361,13 @@ export function buildWorld(scene, mats, lore) {
     lamps.push(ceilingLamp(scene, mats, s, pos, { flicker: fl, id: `${key}${pos[2]}` }));
   }
 
-  /* --- Пост дежурного --- */
-  P.desk(scene, mats.main, [0, 0, -6.2], 0, 4.6, 1.2);
-  P.box(scene, 'deskCounter', null, [4.9, 0.1, 1.45], [0, 0.82, -6.2], mats.main.metal);
-  P.box(scene, 'monitor', null, [0.62, 0.42, 0.08], [-0.9, 1.15, -6.5], mats.main.glass, false);
-  P.box(scene, 'monitorStand', null, [0.1, 0.22, 0.1], [-0.9, 0.93, -6.5], mats.main.dark, false);
+  /* --- Пост дежурного ---
+     Стол стоит у западной стены: иначе он встаёт прямо на пути от спавна
+     к проёму в коридор, и игрок упирается в него на первом же шаге. */
+  P.desk(scene, mats.main, [-3.2, 0, -6.2], 0, 4.4, 1.2);
+  P.box(scene, 'deskCounter', null, [4.7, 0.1, 1.45], [-3.2, 0.82, -6.2], mats.main.metal);
+  P.box(scene, 'monitor', null, [0.62, 0.42, 0.08], [-4.1, 1.15, -6.5], mats.main.glass, false);
+  P.box(scene, 'monitorStand', null, [0.1, 0.22, 0.1], [-4.1, 0.93, -6.5], mats.main.dark, false);
   P.cabinet(scene, mats.main, [-5.4, 0, -7.4], Math.PI / 2, 2.1);
   P.cabinet(scene, mats.main, [5.4, 0, -7.4], -Math.PI / 2, 2.1);
   P.board(scene, mats.main, [5.85, 1.6, -10], -Math.PI / 2);
@@ -360,7 +382,7 @@ export function buildWorld(scene, mats, lore) {
   P.frame(scene, mats.main, [-5.85, 1.55, -11], Math.PI / 2);
 
   const postSign = MeshBuilder.CreatePlane('postSign', { width: 2.6, height: 0.5 }, scene);
-  postSign.position.set(0, 2.45, -6.95);
+  postSign.position.set(-3.2, 2.45, -6.95);
   const psMat = mats.main.metal.clone('postSignMat');
   const psTex = signTexture(scene, ['ПОСТ ДЕЖУРНОГО'], {
     width: 1024, height: 200, fontSize: 76, bg: '#1a231f', color: '#e4d9bd', borderColor: '#b69b68'
@@ -371,11 +393,15 @@ export function buildWorld(scene, mats, lore) {
   psMat.unfreeze();
   postSign.material = psMat;
 
+  /* Указатели повёрнуты лицевой стороной к тому, кто их читает:
+     «Палаты 1—6» — игроку, вошедшему в основной корпус с поста,
+     «Заброшенное крыло» и «Старый блок» — идущему по поперечному коридору,
+     «Выход» — тому, кто повернулся к дальней стене поста. */
   const sectorSigns = [
     { text: 'ЗАБРОШЕННОЕ КРЫЛО', pos: [-12, 2.5, 25.1], rotY: 0 },
-    { text: 'СТАРЫЙ БЛОК', pos: [12, 2.5, 25.1], rotY: Math.PI },
-    { text: 'ПАЛАТЫ 1—6', pos: [0, 2.5, 22.1], rotY: Math.PI },
-    { text: 'ВЫХОД — ЗАКРЫТО', pos: [0, 2.35, -15.85], rotY: 0 }
+    { text: 'СТАРЫЙ БЛОК', pos: [12, 2.5, 25.1], rotY: 0 },
+    { text: 'ПАЛАТЫ 1—6', pos: [0, 2.5, -3.9], rotY: 0 },
+    { text: 'ВЫХОД — ЗАКРЫТО', pos: [0, 2.35, -15.85], rotY: Math.PI }
   ];
   for (const s of sectorSigns) {
     const plane = MeshBuilder.CreatePlane('sectorSign', { width: 2.1, height: 0.42 }, scene);

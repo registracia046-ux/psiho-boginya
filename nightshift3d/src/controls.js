@@ -20,6 +20,7 @@ export class Controls {
     this._lx = 0;
     this._ly = 0;
     this.touch = false;
+    this.dragging = false;
   }
 
   attach() {
@@ -34,8 +35,12 @@ export class Controls {
       this.locked = document.pointerLockElement === this.canvas;
       if (wasLocked && !this.locked && this.onPause) this.onPause(true);
     });
+    /* Запасной обзор: тянуть мышью с зажатой кнопкой. Нужен там, где
+       захват указателя недоступен — iOS, iframe, отказ браузера. */
+    this.canvas.addEventListener('mousedown', (e) => { if (e.button === 0) this.dragging = true; });
+    window.addEventListener('mouseup', () => { this.dragging = false; });
     document.addEventListener('mousemove', (e) => {
-      if (!this.locked) return;
+      if (!this.locked && !this.dragging) return;
       this.yaw += e.movementX * this.sensitivity;
       this.pitch = Math.max(-1.25, Math.min(1.25, this.pitch + e.movementY * this.sensitivity));
     });
